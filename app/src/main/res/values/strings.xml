@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Speed Gauge</string>
+    <string name="status_waiting_gps">Waiting for GPS</string>
+    <string name="status_permission_required">Location permission required</string>
+    <string name="status_permission_needed">Precise location needed</string>
+    <string name="status_permission_detail">Allow precise location to measure speed.</string>
+    <string name="status_permission_denied">Precise location denied</string>
+    <string name="status_permission_denied_detail">Enable precise location in app settings.</string>
+    <string name="status_gps_disabled">GPS disabled</string>
+    <string name="status_gps_disabled_detail">Enable location in Android settings.</string>
+    <string name="status_acquiring">Acquiring GPS</string>
+    <string name="status_acquiring_detail">Move outdoors for a clear view of the sky.</string>
+    <string name="status_connected">GPS connected</string>
+    <string name="status_signal_lost">GPS signal lost</string>
+    <string name="status_signal_lost_detail">Waiting for a fresh speed measurement.</string>
+    <string name="status_weak_signal">Weak speed signal</string>
+    <string name="status_unavailable">Location unavailable</string>
+    <string name="status_overspeed_warning">Speed limit exceeded!</string>
+    <string name="fused_provider_tag">Fused GPS</string>
+    <string name="location_manager_tag">System GPS</string>
+
+    <string name="metric_distance">Distance</string>
+    <string name="metric_maximum">Maximum</string>
+    <string name="metric_average">Average</string>
+    <string name="metric_trip_time">Trip time</string>
+    <string name="metric_placeholder">—</string>
+
+    <string name="unit_kmh">km/h</string>
+    <string name="unit_mph">mph</string>
+    <string name="unit_km">km</string>
+    <string name="unit_mi">mi</string>
+
+    <string name="btn_pause">Pause</string>
+    <string name="btn_resume">Resume</string>
+    <string name="btn_reset">Reset</string>
+    <string name="btn_hud">HUD</string>
+    <string name="btn_limit">Limit: %s</string>
+    <string name="btn_gauge_max">Scale: %s</string>
+    <string name="btn_bg_tracking">BG: %s</string>
+
+    <string name="option_on">On</string>
+    <string name="option_off">Off</string>
+    <string name="option_auto">Auto</string>
+
+    <string name="tracking_note">Trip tracking runs with foreground service support. GPS works best outdoors with a clear sky.</string>
+
+    <string name="notification_channel_name">Trip Tracking</string>
+    <string name="notification_channel_desc">Active speed and distance tracking notifications.</string>
+    <string name="notification_title">Speed Gauge Tracking</string>
+    <string name="notification_text">Speed: %1$s | Distance: %2$s</string>
+
+    <string name="accuracy_position">Position ±%.0f m</string>
+    <string name="accuracy_speed">  ·  Speed ±%1$.1f %2$s</string>
+    <string name="accuracy_unavailable">Position accuracy unavailable</string>
+
+    <string name="acc_gauge_description">Current speed: %1$s %2$s</string>
+    <string name="acc_distance_description">Distance: %1$s</string>
+    <string name="acc_max_description">Maximum speed: %1$s</string>
+    <string name="acc_avg_description">Average speed: %1$s</string>
+    <string name="acc_time_description">Trip elapsed time: %1$s</string>
+</resources>

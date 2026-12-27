@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="padding_screen_horizontal">18dp</dimen>
+    <dimen name="padding_screen_vertical">14dp</dimen>
+    <dimen name="padding_screen_bottom">18dp</dimen>
+    <dimen name="padding_box_horizontal">14dp</dimen>
+    <dimen name="padding_box_vertical">10dp</dimen>
+    <dimen name="margin_box">3dp</dimen>
+    <dimen name="margin_box_vertical">4dp</dimen>
+    <dimen name="corner_radius_panel">15dp</dimen>
+    <dimen name="corner_radius_button">14dp</dimen>
+    <dimen name="button_height">48dp</dimen>
+    <dimen name="gauge_height">260dp</dimen>
+    <dimen name="gauge_track_width">12dp</dimen>
+    <dimen name="gauge_tick_width">1.4dp</dimen>
+    
+    <dimen name="text_title">26sp</dimen>
+    <dimen name="text_status">15sp</dimen>
+    <dimen name="text_detail">13sp</dimen>
+    <dimen name="text_metric_label">13sp</dimen>
+    <dimen name="text_metric_value">22sp</dimen>
+    <dimen name="text_button">16sp</dimen>
+    <dimen name="text_note">13sp</dimen>
+    <dimen name="text_gauge_speed">72sp</dimen>
+    <dimen name="text_gauge_unit">19sp</dimen>
+    <dimen name="text_gauge_limit">12sp</dimen>
+</resources>
