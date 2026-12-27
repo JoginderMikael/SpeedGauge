@@ -14,3 +14,7 @@ The app supports Android 8.0 (API 26) and newer. It requests precise location pe
 ## Signing
 
 The separately supplied SpeedGauge.apk was signed with a project-specific key. This source archive excludes that private key. A newly built debug APK will use a different signing key and cannot update the supplied APK in place unless signed with the original key. You can uninstall the supplied app before installing a differently signed build.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
