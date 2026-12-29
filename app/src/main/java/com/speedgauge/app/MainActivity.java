@@ -87,6 +87,11 @@ public class MainActivity extends AppCompatActivity implements TripTracker.OnTri
             trackingService.getOverspeedManager().setListener(MainActivity.this);
             trackingService.setSpeedUnit(isMph ? SpeedUnit.MPH : SpeedUnit.KMH);
             applyConfigToService();
+            if (isBgTracking) {
+                trackingService.startForegroundTracking();
+            } else {
+                trackingService.startLocationTracking();
+            }
             render(trackingService.getTripTracker().getTripData());
         }
 
@@ -458,6 +463,10 @@ public class MainActivity extends AppCompatActivity implements TripTracker.OnTri
         super.onResume();
         isVisible = true;
         if (trackingService != null) {
+            trackingService.startLocationTracking();
+            if (isBgTracking) {
+                trackingService.startForegroundTracking();
+            }
             trackingService.getTripTracker().startClock();
             render(trackingService.getTripTracker().getTripData());
         }
@@ -470,6 +479,7 @@ public class MainActivity extends AppCompatActivity implements TripTracker.OnTri
         handler.removeCallbacks(tickRunnable);
         if (!isBgTracking && trackingService != null) {
             trackingService.getTripTracker().stopClock();
+            trackingService.stopLocationTracking();
         }
         super.onPause();
     }
@@ -535,8 +545,12 @@ public class MainActivity extends AppCompatActivity implements TripTracker.OnTri
             detailView.setText(accText);
         }
 
-        double displaySpeed = fresh ? UnitConverter.convertSpeed(tripData.getSmoothSpeedMps(), unit) : 0.0;
-        gaugeView.updateData((float) displaySpeed, fresh, unit.getSpeedSymbol(), tripData.isOverspeeding());
+        double displaySpeed = UnitConverter.convertSpeed(tripData.getSmoothSpeedMps(), unit);
+        if (!fresh && tripData.getSmoothSpeedMps() <= 0.0) {
+            displaySpeed = 0.0;
+        }
+        boolean hasValidSpeed = fresh || tripData.getSmoothSpeedMps() > 0.0;
+        gaugeView.updateData((float) displaySpeed, hasValidSpeed, unit.getSpeedSymbol(), tripData.isOverspeeding());
 
         distanceView.setText(SpeedFormatter.formatDistance(tripData.getDistanceMeters(), unit, 2));
         distanceView.setContentDescription(getString(R.string.acc_distance_description, distanceView.getText()));

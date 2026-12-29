@@ -67,6 +67,7 @@ public class TripTrackingService extends Service implements LocationTracker.Call
         tripTracker.setAltitudeProvider(() -> sensorFusionManager.hasBarometer() ? sensorFusionManager.getCurrentAltitudeMeters() : Double.NaN);
         tripTracker.setForwardAccelerationProvider(() -> sensorFusionManager.getLastForwardAccelMps2());
         locationTracker = LocationTrackerFactory.createLocationTracker(this);
+        startLocationTracking();
     }
 
     @Override
@@ -117,13 +118,26 @@ public class TripTrackingService extends Service implements LocationTracker.Call
         return overspeedManager;
     }
 
-    public void startForegroundTracking() {
+    public void startLocationTracking() {
         if (sensorFusionManager != null) {
             sensorFusionManager.start();
         }
-        if (!locationTracker.isTracking()) {
+        if (locationTracker != null && !locationTracker.isTracking()) {
             locationTracker.startTracking(this);
         }
+    }
+
+    public void stopLocationTracking() {
+        if (sensorFusionManager != null) {
+            sensorFusionManager.stop();
+        }
+        if (locationTracker != null && locationTracker.isTracking()) {
+            locationTracker.stopTracking();
+        }
+    }
+
+    public void startForegroundTracking() {
+        startLocationTracking();
 
         if (!isForeground) {
             Notification notification = buildNotification(tripTracker.getTripData());
@@ -141,12 +155,6 @@ public class TripTrackingService extends Service implements LocationTracker.Call
     }
 
     public void stopForegroundTracking() {
-        if (sensorFusionManager != null) {
-            sensorFusionManager.stop();
-        }
-        if (locationTracker != null && locationTracker.isTracking()) {
-            locationTracker.stopTracking();
-        }
         if (isForeground) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE);
@@ -240,6 +248,7 @@ public class TripTrackingService extends Service implements LocationTracker.Call
     @Override
     public void onDestroy() {
         stopForegroundTracking();
+        stopLocationTracking();
         super.onDestroy();
     }
 }

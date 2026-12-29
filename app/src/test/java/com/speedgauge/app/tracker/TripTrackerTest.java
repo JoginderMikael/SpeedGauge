@@ -31,6 +31,10 @@ public class TripTrackerTest {
             return hasSpeed;
         }
 
+        public void setHasSpeed(boolean hasSpeed) {
+            this.hasSpeed = hasSpeed;
+        }
+
         @Override
         public float getSpeed() {
             return speed;
@@ -292,5 +296,79 @@ public class TripTrackerTest {
         tunnelData = tracker.getTripData();
         // v = v0 + (-2.0 * 2.0) = v0 - 4.0 m/s
         assertEquals(Math.max(0.0, initialSmoothSpeed - 4.0), tunnelData.getSmoothSpeedMps(), DELTA);
+    }
+
+    @Test
+    public void testLocationWithoutExplicitSpeedIsAcceptedAndCalculatesSpeed() {
+        long[] timeHolder = new long[]{10_000L};
+        TripTracker tracker = new TripTracker(overspeedManager, () -> timeHolder[0]);
+
+        TestLocation loc1 = new TestLocation("GPS");
+        loc1.setHasSpeed(false);
+        loc1.setElapsedRealtimeNanosVal(10_000_000_000L);
+
+        tracker.onLocationReceived(loc1, "GPS");
+
+        // First fix without speed is accepted and establishes GPS connection
+        assertTrue(tracker.isGpsFresh());
+        TripData data1 = tracker.getTripData();
+        assertTrue(data1.isGpsConnected());
+        assertEquals(0.0, data1.getCurrentSpeedMps(), DELTA);
+
+        // Second fix 1 second later with 15m distance moved
+        timeHolder[0] = 11_000L;
+        TestLocation loc2 = new TestLocation("GPS");
+        loc2.setHasSpeed(false);
+        loc2.setElapsedRealtimeNanosVal(11_000_000_000L);
+        loc1.setDistanceToResult(15.0f); // 15m in 1s = 15 m/s
+
+        tracker.onLocationReceived(loc2, "GPS");
+
+        assertTrue(tracker.isGpsFresh());
+        TripData data2 = tracker.getTripData();
+        assertEquals(15.0, data2.getCurrentSpeedMps(), DELTA);
+        assertEquals(15.0, data2.getDistanceMeters(), DELTA);
+    }
+
+    @Test
+    public void testLocationWithZeroElapsedRealtimeNanosIsAccepted() {
+        long[] timeHolder = new long[]{200_000L}; // Device uptime is 200s
+        TripTracker tracker = new TripTracker(overspeedManager, () -> timeHolder[0]);
+
+        TestLocation loc = new TestLocation("GPS");
+        loc.setSpeedVal(12.0f);
+        loc.setElapsedRealtimeNanosVal(0L); // elapsedRealtimeNanos is not set (0)
+
+        tracker.onLocationReceived(loc, "GPS");
+
+        // Fix with 0 elapsed nanos must not be dropped as stale (> GPS_TIMEOUT_MS)
+        assertTrue(tracker.isGpsFresh());
+        TripData data = tracker.getTripData();
+        assertTrue(data.isGpsConnected());
+        assertEquals(12.0, data.getCurrentSpeedMps(), DELTA);
+    }
+
+    @Test
+    public void testLocationWithHighSpeedAccuracyDoesNotKillGpsConnection() {
+        long[] timeHolder = new long[]{10_000L};
+        TripTracker tracker = new TripTracker(overspeedManager, () -> timeHolder[0]);
+
+        TestLocation loc = new TestLocation("GPS");
+        loc.setSpeedVal(10.0f);
+        loc.setElapsedRealtimeNanosVal(10_000_000_000L);
+
+        tracker.onLocationReceived(loc, "GPS");
+        assertTrue(tracker.isGpsFresh());
+
+        // Subsequent fix with higher speed accuracy should not wipe lastReceivedTimestamp
+        timeHolder[0] = 12_000L;
+        TestLocation loc2 = new TestLocation("GPS");
+        loc2.setSpeedVal(10.0f);
+        loc2.setElapsedRealtimeNanosVal(12_000_000_000L);
+
+        tracker.onLocationReceived(loc2, "GPS");
+        assertTrue(tracker.isGpsFresh());
+        TripData data = tracker.getTripData();
+        assertTrue(data.isGpsConnected());
     }
 }

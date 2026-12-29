@@ -148,20 +148,30 @@ public class TripTracker {
         this.providerTag = providerName != null ? providerName : "";
 
         long now = timeProvider.elapsedRealtime();
-        long age = now - (loc.getElapsedRealtimeNanos() / 1_000_000L);
-        if (age > GPS_TIMEOUT_MS || !loc.hasSpeed() || !Float.isFinite(loc.getSpeed())) {
-            return;
+        long locElapsedNanos = loc.getElapsedRealtimeNanos();
+        if (locElapsedNanos > 0L) {
+            long locElapsedMs = locElapsedNanos / 1_000_000L;
+            long age = now - locElapsedMs;
+            if (age > GPS_TIMEOUT_MS) {
+                return;
+            }
         }
+        long ns = (locElapsedNanos > 0L) ? locElapsedNanos : (now * 1_000_000L);
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && loc.hasSpeedAccuracy()
-                && loc.getSpeedAccuracyMetersPerSecond() > MAX_SPEED_ACCURACY_THRESHOLD_MPS) {
-            lastReceivedTimestamp = 0L;
-            lastFixNs = 0L;
-            notifyUpdate();
-            return;
+        double rawSpeed;
+        if (loc.hasSpeed() && Float.isFinite(loc.getSpeed())) {
+            rawSpeed = Math.max(0.0, loc.getSpeed());
+        } else if (previousLocation != null && lastFixNs > 0L) {
+            double dt = (ns - lastFixNs) / 1e9;
+            if (dt > 0.0 && dt < 10.0) {
+                float stepDist2D = previousLocation.distanceTo(loc);
+                rawSpeed = stepDist2D / dt;
+            } else {
+                rawSpeed = 0.0;
+            }
+        } else {
+            rawSpeed = 0.0;
         }
-
-        long ns = loc.getElapsedRealtimeNanos();
 
         double currentAlt = Double.NaN;
         boolean hasAlt = false;
@@ -177,12 +187,13 @@ public class TripTracker {
             hasAlt = true;
         }
 
-        double rawSpeed = Math.max(0.0, loc.getSpeed());
         if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || Build.VERSION.SDK_INT == 0) && (loc.hasVerticalAccuracy() || altitudeProvider != null)) {
             double dt = (lastFixNs > 0L) ? ((ns - lastFixNs) / 1e9) : 0.0;
-            if (dt > 0 && previousAltitudeSet && hasAlt) {
+            if (dt > 0.0 && dt < 10.0 && previousAltitudeSet && hasAlt) {
                 double vz = (currentAlt - previousAltitude) / dt;
-                rawSpeed = Math.sqrt(rawSpeed * rawSpeed + vz * vz);
+                if (Math.abs(vz) < 100.0) {
+                    rawSpeed = Math.sqrt(rawSpeed * rawSpeed + vz * vz);
+                }
             }
         }
 
