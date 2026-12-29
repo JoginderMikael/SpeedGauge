@@ -5,6 +5,7 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import androidx.annotation.Nullable;
 
 public class SensorFusionManager implements SensorEventListener {
     private final SensorManager sensorManager;
@@ -16,8 +17,26 @@ public class SensorFusionManager implements SensorEventListener {
     private float lastForwardAccelMps2 = 0.0f;
     private boolean hasBarometer = false;
 
+    public interface AltitudeProvider {
+        double getAltitudeMeters();
+    }
+
+    public interface ForwardAccelerationProvider {
+        float getForwardAccelerationMps2();
+    }
+
     public SensorFusionManager(Context context) {
-        sensorManager = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);
+        this(context, null);
+    }
+
+    public SensorFusionManager(Context context, @Nullable SensorManager customSensorManager) {
+        if (customSensorManager != null) {
+            sensorManager = customSensorManager;
+        } else if (context != null) {
+            sensorManager = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);
+        } else {
+            sensorManager = null;
+        }
         if (sensorManager != null) {
             pressureSensor = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE);
             linearAccelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);

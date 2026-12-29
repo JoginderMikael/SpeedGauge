@@ -64,6 +64,8 @@ public class TripTrackingService extends Service implements LocationTracker.Call
         tripTracker.setListener(this);
 
         sensorFusionManager = new SensorFusionManager(this);
+        tripTracker.setAltitudeProvider(() -> sensorFusionManager.hasBarometer() ? sensorFusionManager.getCurrentAltitudeMeters() : Double.NaN);
+        tripTracker.setForwardAccelerationProvider(() -> sensorFusionManager.getLastForwardAccelMps2());
         locationTracker = LocationTrackerFactory.createLocationTracker(this);
     }
 

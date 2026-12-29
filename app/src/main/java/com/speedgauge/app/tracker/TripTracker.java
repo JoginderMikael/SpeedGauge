@@ -8,6 +8,7 @@ import androidx.annotation.Nullable;
 import com.speedgauge.app.model.TripData;
 import com.speedgauge.app.util.ExponentialSmoothingFilter;
 import com.speedgauge.app.util.OverspeedManager;
+import com.speedgauge.app.util.SensorFusionManager;
 
 public class TripTracker {
     public static final long GPS_TIMEOUT_MS = 5000L;
@@ -25,6 +26,10 @@ public class TripTracker {
     private final ExponentialSmoothingFilter smoothingFilter;
     private final OverspeedManager overspeedManager;
     private final TimeProvider timeProvider;
+    @Nullable
+    private SensorFusionManager.AltitudeProvider altitudeProvider;
+    @Nullable
+    private SensorFusionManager.ForwardAccelerationProvider forwardAccelerationProvider;
 
     private double totalDistanceMeters = 0.0;
     private double maxSpeedMps = 0.0;
@@ -44,6 +49,8 @@ public class TripTracker {
 
     @Nullable
     private Location previousLocation = null;
+    private double previousAltitude = Double.NaN;
+    private boolean previousAltitudeSet = false;
     @Nullable
     private OnTripUpdateListener listener;
 
@@ -61,6 +68,14 @@ public class TripTracker {
         this.smoothingFilter = new ExponentialSmoothingFilter();
         this.overspeedManager = overspeedManager;
         this.timeProvider = timeProvider != null ? timeProvider : System::currentTimeMillis;
+    }
+
+    public void setAltitudeProvider(@Nullable SensorFusionManager.AltitudeProvider altitudeProvider) {
+        this.altitudeProvider = altitudeProvider;
+    }
+
+    public void setForwardAccelerationProvider(@Nullable SensorFusionManager.ForwardAccelerationProvider forwardAccelerationProvider) {
+        this.forwardAccelerationProvider = forwardAccelerationProvider;
     }
 
     public void setListener(@Nullable OnTripUpdateListener listener) {
@@ -99,6 +114,8 @@ public class TripTracker {
         currentSmoothSpeedMps = 0.0;
         lastFixNs = 0L;
         previousLocation = null;
+        previousAltitude = Double.NaN;
+        previousAltitudeSet = false;
         smoothingFilter.reset();
         notifyUpdate();
     }
@@ -146,11 +163,25 @@ public class TripTracker {
 
         long ns = loc.getElapsedRealtimeNanos();
 
+        double currentAlt = Double.NaN;
+        boolean hasAlt = false;
+        if (altitudeProvider != null) {
+            double baroAlt = altitudeProvider.getAltitudeMeters();
+            if (!Double.isNaN(baroAlt) && Double.isFinite(baroAlt) && baroAlt != 0.0) {
+                currentAlt = baroAlt;
+                hasAlt = true;
+            }
+        }
+        if (!hasAlt && loc.hasAltitude() && Double.isFinite(loc.getAltitude())) {
+            currentAlt = loc.getAltitude();
+            hasAlt = true;
+        }
+
         double rawSpeed = Math.max(0.0, loc.getSpeed());
-        if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || Build.VERSION.SDK_INT == 0) && loc.hasVerticalAccuracy()) {
+        if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || Build.VERSION.SDK_INT == 0) && (loc.hasVerticalAccuracy() || altitudeProvider != null)) {
             double dt = (lastFixNs > 0L) ? ((ns - lastFixNs) / 1e9) : 0.0;
-            if (dt > 0 && previousLocation != null && loc.hasAltitude() && previousLocation.hasAltitude()) {
-                double vz = (loc.getAltitude() - previousLocation.getAltitude()) / dt;
+            if (dt > 0 && previousAltitudeSet && hasAlt) {
+                double vz = (currentAlt - previousAltitude) / dt;
                 rawSpeed = Math.sqrt(rawSpeed * rawSpeed + vz * vz);
             }
         }
@@ -174,8 +205,8 @@ public class TripTracker {
                 float stepDist2D = previousLocation.distanceTo(loc);
                 double altDelta = 0.0;
 
-                if (loc.hasAltitude() && previousLocation.hasAltitude()) {
-                    altDelta = loc.getAltitude() - previousLocation.getAltitude();
+                if (previousAltitudeSet && hasAlt) {
+                    altDelta = currentAlt - previousAltitude;
                 }
 
                 // 3D Distance Formula
@@ -188,9 +219,17 @@ public class TripTracker {
                 }
             }
             previousLocation = loc;
+            if (hasAlt) {
+                previousAltitude = currentAlt;
+                previousAltitudeSet = true;
+            }
             maxSpeedMps = Math.max(maxSpeedMps, smooth);
         } else {
             previousLocation = loc;
+            if (hasAlt) {
+                previousAltitude = currentAlt;
+                previousAltitudeSet = true;
+            }
         }
 
         lastFixNs = ns;
@@ -216,13 +255,19 @@ public class TripTracker {
         if (fresh) {
             speed = currentSmoothSpeedMps;
         } else {
-            // Tunnel Extrapolation: Graceful rolling decay up to 15s instead of instant drop to 0
+            // Tunnel Extrapolation: Graceful rolling decay / dynamic accelerometer integration up to 15s instead of instant drop to 0
             if (lastReceivedTimestamp > 0L) {
                 long elapsedSinceLastFix = timeProvider.elapsedRealtime() - lastReceivedTimestamp;
                 if (elapsedSinceLastFix < 15000L && currentSmoothSpeedMps > 0) {
                     double dtSec = (elapsedSinceLastFix - GPS_TIMEOUT_MS) / 1000.0;
-                    // Apply rolling friction decay (~0.2 m/s²)
-                    speed = Math.max(0.0, currentSmoothSpeedMps - (0.2 * dtSec));
+                    if (forwardAccelerationProvider != null) {
+                        float forwardAccel = forwardAccelerationProvider.getForwardAccelerationMps2();
+                        // Integrate forward acceleration: v(t) = v0 + a * dt
+                        speed = Math.max(0.0, currentSmoothSpeedMps + (forwardAccel * dtSec));
+                    } else {
+                        // Apply rolling friction decay (~0.2 m/s²)
+                        speed = Math.max(0.0, currentSmoothSpeedMps - (0.2 * dtSec));
+                    }
                 } else {
                     speed = 0.0;
                 }

@@ -234,4 +234,63 @@ public class TripTrackerTest {
         TripData longOutageData = tracker.getTripData();
         assertEquals(0.0, longOutageData.getSmoothSpeedMps(), DELTA);
     }
+
+    @Test
+    public void testBarometricAltitudeTakesPrecedenceOverGpsAltitude() {
+        long[] timeHolder = new long[]{10_000L};
+        TripTracker tracker = new TripTracker(overspeedManager, () -> timeHolder[0]);
+
+        double[] baroAlt = new double[]{500.0};
+        tracker.setAltitudeProvider(() -> baroAlt[0]);
+
+        TestLocation loc1 = new TestLocation("GPS");
+        loc1.setSpeedVal(10.0f);
+        loc1.setElapsedRealtimeNanosVal(10_000_000_000L);
+        loc1.setAltitudeVal(100.0); // GPS altitude = 100, but baro is 500
+
+        tracker.onLocationReceived(loc1, "GPS");
+
+        timeHolder[0] = 11_000L;
+        TestLocation loc2 = new TestLocation("GPS");
+        loc2.setSpeedVal(10.0f);
+        loc2.setElapsedRealtimeNanosVal(11_000_000_000L);
+        loc2.setAltitudeVal(100.0); // GPS altitude unchanged
+        baroAlt[0] = 530.0; // Barometer altitude changed +30m
+        loc1.setDistanceToResult(40.0f); // 2D dist = 40m
+
+        tracker.onLocationReceived(loc2, "GPS");
+
+        // sqrt(40^2 + 30^2) = 50m using barometric altitude delta
+        TripData data = tracker.getTripData();
+        assertEquals(50.0, data.getDistanceMeters(), DELTA);
+    }
+
+    @Test
+    public void testDynamicTunnelDeadReckoningWithAccelerometer() {
+        long[] timeHolder = new long[]{10_000L};
+        TripTracker tracker = new TripTracker(overspeedManager, () -> timeHolder[0]);
+
+        float[] forwardAccel = new float[]{1.5f}; // Vehicle accelerates inside tunnel at +1.5 m/s²
+        tracker.setForwardAccelerationProvider(() -> forwardAccel[0]);
+
+        TestLocation loc = new TestLocation("GPS");
+        loc.setSpeedVal(15.0f);
+        loc.setElapsedRealtimeNanosVal(10_000_000_000L);
+
+        tracker.onLocationReceived(loc, "GPS");
+
+        timeHolder[0] = 17_000L; // 7s after fix -> dtSec = (7000 - 5000) / 1000 = 2.0s
+        assertFalse(tracker.isGpsFresh());
+        double initialSmoothSpeed = tracker.getCurrentSmoothSpeedMps();
+
+        TripData tunnelData = tracker.getTripData();
+        // v = v0 + (a * dt) = v0 + (1.5 * 2.0) = v0 + 3.0 m/s
+        assertEquals(initialSmoothSpeed + 3.0, tunnelData.getSmoothSpeedMps(), DELTA);
+
+        // Vehicle brakes inside tunnel at -2.0 m/s²
+        forwardAccel[0] = -2.0f;
+        tunnelData = tracker.getTripData();
+        // v = v0 + (-2.0 * 2.0) = v0 - 4.0 m/s
+        assertEquals(Math.max(0.0, initialSmoothSpeed - 4.0), tunnelData.getSmoothSpeedMps(), DELTA);
+    }
 }
