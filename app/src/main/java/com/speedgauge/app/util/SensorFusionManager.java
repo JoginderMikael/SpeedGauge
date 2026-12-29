@@ -12,7 +12,6 @@ public class SensorFusionManager implements SensorEventListener {
     private final Sensor pressureSensor;
     private final Sensor linearAccelSensor;
 
-    private float currentPressureHpa = 0.0f;
     private double currentAltitudeMeters = 0.0;
     private float lastForwardAccelMps2 = 0.0f;
     private boolean hasBarometer = false;
@@ -67,7 +66,7 @@ public class SensorFusionManager implements SensorEventListener {
     @Override
     public void onSensorChanged(SensorEvent event) {
         if (event.sensor.getType() == Sensor.TYPE_PRESSURE) {
-            currentPressureHpa = event.values[0];
+            float currentPressureHpa = event.values[0];
             currentAltitudeMeters = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, currentPressureHpa);
         } else if (event.sensor.getType() == Sensor.TYPE_LINEAR_ACCELERATION) {
             lastForwardAccelMps2 = (float) Math.sqrt(

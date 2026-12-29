@@ -437,17 +437,12 @@ public class MainActivity extends AppCompatActivity implements TripTracker.OnTri
     }
 
     private String getScaleButtonText() {
-        switch (gaugeScaleIndex) {
-            case 1:
-                return getString(R.string.btn_gauge_max, isMph ? "30" : "50");
-            case 2:
-                return getString(R.string.btn_gauge_max, isMph ? "200" : "320");
-            case 3:
-                return getString(R.string.btn_gauge_max, getString(R.string.option_auto));
-            case 0:
-            default:
-                return getString(R.string.btn_gauge_max, isMph ? "140" : "220");
-        }
+        return switch (gaugeScaleIndex) {
+            case 1 -> getString(R.string.btn_gauge_max, isMph ? "30" : "50");
+            case 2 -> getString(R.string.btn_gauge_max, isMph ? "200" : "320");
+            case 3 -> getString(R.string.btn_gauge_max, getString(R.string.option_auto));
+            default -> getString(R.string.btn_gauge_max, isMph ? "140" : "220");
+        };
     }
 
     private void applyConfigToService() {
