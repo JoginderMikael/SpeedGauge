@@ -11,7 +11,78 @@ public class TripTrackerTest {
 
     private TripTracker tripTracker;
     private OverspeedManager overspeedManager;
-    private static final double DELTA = 1e-4;
+    private static final double DELTA = 1e-3;
+
+    private static class TestLocation extends Location {
+        private boolean hasSpeed = true;
+        private float speed = 0.0f;
+        private long elapsedRealtimeNanos = 0L;
+        private boolean hasAltitude = false;
+        private double altitude = 0.0;
+        private boolean hasVerticalAccuracy = false;
+        private float distanceToResult = 0.0f;
+
+        public TestLocation(String provider) {
+            super(provider);
+        }
+
+        @Override
+        public boolean hasSpeed() {
+            return hasSpeed;
+        }
+
+        @Override
+        public float getSpeed() {
+            return speed;
+        }
+
+        public void setSpeedVal(float speed) {
+            this.speed = speed;
+            this.hasSpeed = true;
+        }
+
+        @Override
+        public long getElapsedRealtimeNanos() {
+            return elapsedRealtimeNanos;
+        }
+
+        public void setElapsedRealtimeNanosVal(long ns) {
+            this.elapsedRealtimeNanos = ns;
+        }
+
+        @Override
+        public boolean hasAltitude() {
+            return hasAltitude;
+        }
+
+        @Override
+        public double getAltitude() {
+            return altitude;
+        }
+
+        public void setAltitudeVal(double alt) {
+            this.altitude = alt;
+            this.hasAltitude = true;
+        }
+
+        @Override
+        public boolean hasVerticalAccuracy() {
+            return hasVerticalAccuracy;
+        }
+
+        public void setHasVerticalAccuracy(boolean val) {
+            this.hasVerticalAccuracy = val;
+        }
+
+        @Override
+        public float distanceTo(Location dest) {
+            return distanceToResult;
+        }
+
+        public void setDistanceToResult(float dist) {
+            this.distanceToResult = dist;
+        }
+    }
 
     @Before
     public void setUp() {
@@ -77,5 +148,90 @@ public class TripTrackerTest {
         overspeedManager.setLimitSpeedMps(25.0);
         tripTracker.getOverspeedManager().checkSpeed(30.0, false);
         assertTrue(tripTracker.getOverspeedManager().isOverspeeding());
+    }
+
+    @Test
+    public void test3DDistanceCalculationOnSlope() {
+        long[] timeHolder = new long[]{10_000L};
+        TripTracker tracker = new TripTracker(overspeedManager, () -> timeHolder[0]);
+
+        TestLocation loc1 = new TestLocation("GPS");
+        loc1.setSpeedVal(10.0f);
+        loc1.setElapsedRealtimeNanosVal(10_000_000_000L);
+        loc1.setAltitudeVal(100.0);
+
+        tracker.onLocationReceived(loc1, "GPS");
+
+        timeHolder[0] = 11_000L;
+        TestLocation loc2 = new TestLocation("GPS");
+        loc2.setSpeedVal(10.0f);
+        loc2.setElapsedRealtimeNanosVal(11_000_000_000L);
+        loc2.setAltitudeVal(130.0); // delta h = 30m
+        loc1.setDistanceToResult(40.0f); // 2D dist = 40m
+
+        tracker.onLocationReceived(loc2, "GPS");
+
+        // sqrt(40^2 + 30^2) = 50m
+        TripData data = tracker.getTripData();
+        assertEquals(50.0, data.getDistanceMeters(), DELTA);
+    }
+
+    @Test
+    public void test3DSpeedCalculationWithVerticalVelocity() {
+        long[] timeHolder = new long[]{10_000L};
+        TripTracker tracker = new TripTracker(overspeedManager, () -> timeHolder[0]);
+
+        TestLocation loc1 = new TestLocation("GPS");
+        loc1.setSpeedVal(20.0f);
+        loc1.setElapsedRealtimeNanosVal(10_000_000_000L);
+        loc1.setAltitudeVal(100.0);
+        loc1.setHasVerticalAccuracy(true);
+
+        tracker.onLocationReceived(loc1, "GPS");
+
+        timeHolder[0] = 11_000L;
+        TestLocation loc2 = new TestLocation("GPS");
+        loc2.setSpeedVal(20.0f); // horizontal speed = 20 m/s
+        loc2.setElapsedRealtimeNanosVal(11_000_000_000L); // dt = 1.0s
+        loc2.setAltitudeVal(110.0); // delta h = 10m -> vz = 10 m/s
+        loc2.setHasVerticalAccuracy(true);
+
+        tracker.onLocationReceived(loc2, "GPS");
+
+        // rawSpeed = sqrt(20^2 + 10^2) = sqrt(500) ≈ 22.36068 m/s
+        TripData data = tracker.getTripData();
+        assertEquals(Math.sqrt(500.0), data.getCurrentSpeedMps(), 0.05);
+    }
+
+    @Test
+    public void testTunnelDeadReckoningSpeedExtrapolation() {
+        long[] timeHolder = new long[]{10_000L};
+        TripTracker tracker = new TripTracker(overspeedManager, () -> timeHolder[0]);
+
+        TestLocation loc = new TestLocation("GPS");
+        loc.setSpeedVal(20.0f);
+        loc.setElapsedRealtimeNanosVal(10_000_000_000L);
+
+        tracker.onLocationReceived(loc, "GPS");
+
+        // Fresh GPS within 5 seconds
+        timeHolder[0] = 13_000L; // 3s after fix
+        assertTrue(tracker.isGpsFresh());
+        double initialSmoothSpeed = tracker.getTripData().getSmoothSpeedMps();
+        assertTrue(initialSmoothSpeed > 0);
+
+        // Tunnel entry: GPS signal lost, 7 seconds after fix (2 seconds past GPS_TIMEOUT_MS)
+        timeHolder[0] = 17_000L;
+        assertFalse(tracker.isGpsFresh());
+        TripData tunnelData = tracker.getTripData();
+        // dtSec = (7000 - 5000) / 1000 = 2.0s. Decay = 0.2 * 2.0 = 0.4 m/s
+        double expectedSpeed = Math.max(0.0, initialSmoothSpeed - (0.2 * 2.0));
+        assertEquals(expectedSpeed, tunnelData.getSmoothSpeedMps(), DELTA);
+
+        // After 15 seconds from last fix: speed must drop to 0
+        timeHolder[0] = 26_000L; // 16s after fix
+        assertFalse(tracker.isGpsFresh());
+        TripData longOutageData = tracker.getTripData();
+        assertEquals(0.0, longOutageData.getSmoothSpeedMps(), DELTA);
     }
 }

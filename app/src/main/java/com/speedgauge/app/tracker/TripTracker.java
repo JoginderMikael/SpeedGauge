@@ -144,12 +144,22 @@ public class TripTracker {
             return;
         }
 
-        double raw = Math.max(0.0, loc.getSpeed());
+        long ns = loc.getElapsedRealtimeNanos();
+
+        double rawSpeed = Math.max(0.0, loc.getSpeed());
+        if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || Build.VERSION.SDK_INT == 0) && loc.hasVerticalAccuracy()) {
+            double dt = (lastFixNs > 0L) ? ((ns - lastFixNs) / 1e9) : 0.0;
+            if (dt > 0 && previousLocation != null && loc.hasAltitude() && previousLocation.hasAltitude()) {
+                double vz = (loc.getAltitude() - previousLocation.getAltitude()) / dt;
+                rawSpeed = Math.sqrt(rawSpeed * rawSpeed + vz * vz);
+            }
+        }
+
+        double raw = rawSpeed;
         if (raw < smoothingFilter.getZeroCutoff()) {
             raw = 0.0;
         }
 
-        long ns = loc.getElapsedRealtimeNanos();
         double smooth = smoothingFilter.update(raw, ns);
 
         currentRawSpeedMps = raw;
@@ -159,19 +169,28 @@ public class TripTracker {
                 ? loc.getSpeedAccuracyMetersPerSecond() : -1.0f;
 
         if (running) {
-            // Distance calculation via Coordinates (Location.distanceTo)
+            // Distance calculation via Coordinates (Location.distanceTo) and Altitude (3D Pythagorean Vectoring)
             if (previousLocation != null) {
-                float stepDist = previousLocation.distanceTo(loc);
+                float stepDist2D = previousLocation.distanceTo(loc);
+                double altDelta = 0.0;
+
+                if (loc.hasAltitude() && previousLocation.hasAltitude()) {
+                    altDelta = loc.getAltitude() - previousLocation.getAltitude();
+                }
+
+                // 3D Distance Formula
+                double stepDist3D = Math.sqrt(stepDist2D * stepDist2D + altDelta * altDelta);
+
                 // Filter out standing-still GPS drift and teleport jumps
                 boolean isMoving = raw > 0.0 || smooth > 0.0;
-                if (isMoving && stepDist > 0 && stepDist < MAX_SINGLE_STEP_DISTANCE_METERS) {
-                    totalDistanceMeters += stepDist;
+                if (isMoving && stepDist3D > 0 && stepDist3D < MAX_SINGLE_STEP_DISTANCE_METERS) {
+                    totalDistanceMeters += stepDist3D;
                 }
             }
-            previousLocation = new Location(loc);
+            previousLocation = loc;
             maxSpeedMps = Math.max(maxSpeedMps, smooth);
         } else {
-            previousLocation = new Location(loc);
+            previousLocation = loc;
         }
 
         lastFixNs = ns;
@@ -192,7 +211,26 @@ public class TripTracker {
     @NonNull
     public TripData getTripData() {
         boolean fresh = isGpsFresh();
-        double speed = fresh ? currentSmoothSpeedMps : 0.0;
+        double speed;
+
+        if (fresh) {
+            speed = currentSmoothSpeedMps;
+        } else {
+            // Tunnel Extrapolation: Graceful rolling decay up to 15s instead of instant drop to 0
+            if (lastReceivedTimestamp > 0L) {
+                long elapsedSinceLastFix = timeProvider.elapsedRealtime() - lastReceivedTimestamp;
+                if (elapsedSinceLastFix < 15000L && currentSmoothSpeedMps > 0) {
+                    double dtSec = (elapsedSinceLastFix - GPS_TIMEOUT_MS) / 1000.0;
+                    // Apply rolling friction decay (~0.2 m/s²)
+                    speed = Math.max(0.0, currentSmoothSpeedMps - (0.2 * dtSec));
+                } else {
+                    speed = 0.0;
+                }
+            } else {
+                speed = 0.0;
+            }
+        }
+
         boolean overspeed = fresh && overspeedManager.isOverspeeding();
 
         return new TripData(

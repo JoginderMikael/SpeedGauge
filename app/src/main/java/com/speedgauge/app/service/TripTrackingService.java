@@ -23,6 +23,7 @@ import com.speedgauge.app.model.SpeedUnit;
 import com.speedgauge.app.model.TripData;
 import com.speedgauge.app.tracker.TripTracker;
 import com.speedgauge.app.util.OverspeedManager;
+import com.speedgauge.app.util.SensorFusionManager;
 import com.speedgauge.app.util.SpeedFormatter;
 
 public class TripTrackingService extends Service implements LocationTracker.Callback, TripTracker.OnTripUpdateListener {
@@ -36,6 +37,7 @@ public class TripTrackingService extends Service implements LocationTracker.Call
     private final IBinder binder = new LocalBinder();
     private TripTracker tripTracker;
     private LocationTracker locationTracker;
+    private SensorFusionManager sensorFusionManager;
     private OverspeedManager overspeedManager;
     private SpeedUnit speedUnit = SpeedUnit.KMH;
     private NotificationManager notificationManager;
@@ -61,6 +63,7 @@ public class TripTrackingService extends Service implements LocationTracker.Call
         tripTracker = new TripTracker(overspeedManager);
         tripTracker.setListener(this);
 
+        sensorFusionManager = new SensorFusionManager(this);
         locationTracker = LocationTrackerFactory.createLocationTracker(this);
     }
 
@@ -113,6 +116,9 @@ public class TripTrackingService extends Service implements LocationTracker.Call
     }
 
     public void startForegroundTracking() {
+        if (sensorFusionManager != null) {
+            sensorFusionManager.start();
+        }
         if (!locationTracker.isTracking()) {
             locationTracker.startTracking(this);
         }
@@ -133,6 +139,9 @@ public class TripTrackingService extends Service implements LocationTracker.Call
     }
 
     public void stopForegroundTracking() {
+        if (sensorFusionManager != null) {
+            sensorFusionManager.stop();
+        }
         if (locationTracker != null && locationTracker.isTracking()) {
             locationTracker.stopTracking();
         }
